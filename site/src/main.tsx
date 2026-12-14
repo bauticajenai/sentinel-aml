@@ -7,3 +7,8 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 );
+
+// Recording mode (?tour=1): loaded on demand, so the normal site never downloads it.
+if (new URLSearchParams(window.location.search).get("tour") === "1") {
+  import("./tour/tour").then((m) => m.runTour());
+}

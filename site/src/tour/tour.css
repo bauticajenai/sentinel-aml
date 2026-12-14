@@ -1,0 +1,43 @@
+/* Recording mode only (?tour=1): loaded with tour.ts, never on the normal site. */
+html.tour {
+  scroll-behavior: auto; /* tour.ts animates the scroll itself */
+  scrollbar-width: none;
+}
+html.tour::-webkit-scrollbar { display: none; }
+html.tour .c-nav,
+html.tour .c-skip { display: none; }
+html.tour,
+html.tour * { cursor: none !important; }
+/* Without the bar, the hero does not need room for it at the top. */
+html.tour .c-hero { padding-top: 72px; min-height: 100vh; } /* fill the recording frame: no next section peeking in */
+
+.tour-end {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--on-night);
+  background:
+    radial-gradient(900px 420px at 50% 30%, rgba(37, 99, 235, 0.22), transparent 70%),
+    var(--night);
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+.tour-end.is-on { opacity: 1; }
+.tour-end svg { width: 72px; height: 72px; margin-bottom: 12px; }
+.tour-end-title {
+  margin: 0;
+  font-size: clamp(44px, 7vw, 84px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+}
+.tour-end-sub {
+  margin: 0;
+  font-size: clamp(18px, 2.2vw, 26px);
+  color: var(--on-night-dim);
+}
