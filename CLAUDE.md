@@ -81,6 +81,6 @@ Language: English for the site (international audience); optional ES toggle late
 ## Tech
 - Vite + React + TypeScript in `site/`, plain CSS, no chart or graph library: canvas for the network, HTML/SVG for charts. Fonts come from @fontsource (self-hosted).
 - Live at https://sentinelaml.vercel.app/ (Vercel project `sentinel-aml`). Each push to main redeploys. The absolute URL is also in index.html (canonical, og:url, og:image) and in README.md: update all three if the domain changes.
-- Link preview: `site/public/og.png` (1200x630) is a capture of the hero made by `node scripts/og-image.mjs` against `npx vite preview --port 4173`. Regenerate it after changing the hero or the numbers it shows.
+- Link preview: `site/public/og.png` (1200x630) is a capture of the hero made by `node scripts/og-image.mjs` against `npx vite preview --port 4173`. Regenerate it after changing the hero or the numbers it shows. Then raise the `?v=` number on og:image in index.html: LinkedIn caches the image by its URL, and the Post Inspector does not refresh an image whose URL is unchanged.
 - Static build on Vercel: Root Directory `site`, Vite preset. The site reads ../results/metrics.json, so the Vercel setting "Include files outside the Root Directory" must stay on. `site/vercel.json` sets the CSP and security headers; a new external resource (font CDN, analytics, embeds) needs a CSP change.
 - Keep the bundle light; no backend.

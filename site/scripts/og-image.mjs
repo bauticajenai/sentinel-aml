@@ -2,6 +2,7 @@
 // Regenerate it after any change to the hero or to the numbers it shows:
 //   npm run build && npx vite preview --port 4173   (in another terminal)
 //   node scripts/og-image.mjs [url]
+// Then raise the ?v= number of og:image in index.html, or LinkedIn keeps showing its cached copy.
 import { chromium } from "playwright-core";
 const url = process.argv[2] ?? "http://localhost:4173/";
 const browser = await chromium.launch({ channel: "chrome" });
