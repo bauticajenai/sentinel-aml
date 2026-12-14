@@ -8,6 +8,3 @@ data/
 .vercel
 reports/
 reports_verify/
-
-# Private working notes (personal details): keep out of the public repository
-CLAUDE.md
