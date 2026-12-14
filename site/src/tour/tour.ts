@@ -1,20 +1,29 @@
 /**
  * Recording mode: https://sentinelaml.vercel.app/?tour=1
- * Plays a fixed walk-through of the page for screen recording: hero, the
- * problem, the demo (scan, first case, money path), results, verification,
- * and an end card. The navigation bar, cursor and scrollbar are hidden.
+ * Plays a 33-second walk-through of the page for screen recording, following
+ * a fixed script, with a caption over each scene:
+ *   0-3 s   hero
+ *   3-8 s   the problem
+ *   8-17 s  the demo (scan, first case, money path, "why it was flagged")
+ *   17-24 s results (model against rules)
+ *   24-29 s verification
+ *   29 s on end card (stays)
+ * The navigation bar, cursor and scrollbar are hidden. `?tour=1&captions=0`
+ * plays it without captions.
  *
  * This file and tour.css are loaded only when ?tour=1 is in the address
  * (dynamic import in main.tsx), so the normal site is unchanged.
  * Reload the page to record again.
  */
 import "./tour.css";
+import { num } from "../data/format";
+import { transfers } from "../data/metrics";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 /** Smooth scroll to a page position over `ms`, independent of the CSS and of reduced-motion settings. */
-function scrollToY(y: number, ms = 1400) {
+function scrollToY(y: number, ms = 1200) {
   const start = window.scrollY;
   const end = Math.max(0, Math.min(y, document.documentElement.scrollHeight - window.innerHeight));
   return new Promise<void>((resolve) => {
@@ -67,45 +76,79 @@ function endCard() {
   requestAnimationFrame(() => card.classList.add("is-on"));
 }
 
+/** The caption over each scene; does nothing with ?captions=0. */
+function makeCaption(enabled: boolean) {
+  const el = document.createElement("p");
+  el.className = "tour-caption";
+  el.setAttribute("aria-live", "polite");
+  if (enabled) document.body.appendChild(el);
+  return async (text: string | null) => {
+    if (!enabled) return;
+    el.classList.remove("is-on");
+    await wait(300);
+    if (text) {
+      el.textContent = text;
+      el.classList.add("is-on");
+    }
+  };
+}
+
 export async function runTour() {
+  const params = new URLSearchParams(window.location.search);
+  const withCaptions = params.get("captions") !== "0";
   const root = document.documentElement;
   root.classList.add("tour");
+  if (withCaptions) root.classList.add("tour-captions");
   window.scrollTo(0, 0);
   await document.fonts.ready;
+  await wait(300);
+
+  const caption = makeCaption(withCaptions);
   const narrow = window.matchMedia("(max-width: 900px)").matches;
+  // Numbers come from results/metrics.json, like everywhere else on the site.
+  const model = num(transfers.model.alerts_per_true_case, 1);
+  const rules = Math.round(transfers.tunedRules.alerts_per_true_case);
 
-  // 1. Hero.
-  await wait(4000);
+  // Keep to the script: each scene ends at a fixed second.
+  const t0 = performance.now();
+  const until = (s: number) => wait(Math.max(0, t0 + s * 1000 - performance.now()));
 
-  // 2. The problem.
+  // 0-3 s: hero.
+  void caption("Banks chase thousands of false laundering alerts.");
+  await until(3);
+
+  // 3-8 s: the problem.
+  void caption("Laundering hides in networks, not single transfers.");
   await scrollTo("#problem");
-  await wait(4500);
+  await until(8);
 
-  // 3. Demo: scan, open the first case, show the money path.
+  // 8-17 s: the demo. Scan, open the first case, show the money path.
+  void caption("Sentinel AML scans the network and explains every alert.");
   await scrollTo(".d-steps", 24);
-  await wait(1200);
+  await wait(400);
   document.querySelector<HTMLButtonElement>(".d-actions .c-pill-accent")?.click();
   const first = await waitFor<HTMLButtonElement>(".d-case-open");
-  await wait(600);
+  await wait(400);
   // The scan already opens the newest case; click only if the first one is not open.
   if (first.getAttribute("aria-pressed") !== "true") first.click();
-  await wait(narrow ? 3000 : 5000);
   if (narrow) {
     // On a phone the explanation sits below the network: bring it into view.
+    await until(13);
     await scrollTo(".d-side .d-panel + .d-panel", 16);
-    await wait(4000);
   }
+  await until(17);
 
-  // 4. Results: the headline numbers, then the comparison with the rules.
-  await scrollTo("#results");
-  await wait(4000);
+  // 17-24 s: results, the model against the rules.
+  void caption(`${model} alerts per real case. Rules need ${rules}.`);
   await scrollTo("#compare-title", 48);
-  await wait(4000);
+  await until(24);
 
-  // 5. Verification.
-  await scrollTo("#verification");
-  await wait(4500);
+  // 24-29 s: verification.
+  void caption("Tested against fair rules, leakage and luck.");
+  await scrollTo("#verification", -72); // a little past the top padding, so the cards clear the caption
+  await until(29);
 
-  // 6. End card.
+  // 29 s on: end card, which carries the last line itself.
+  void caption(null);
   endCard();
 }
