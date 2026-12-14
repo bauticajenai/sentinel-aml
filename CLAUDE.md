@@ -34,7 +34,7 @@ Site (run from `site/`; Node 24 and npm are installed):
 - `node scripts/sections.mjs <folder> [width]` (dev server running): one screenshot per section, for close review.
 - `npm run shots -- <folder>` (with the dev server running): full-page screenshots at a 390 px phone and at 1440 px, saved as `phone.png`, `desktop.png` and `*-first-screen.png`. It also reports page errors and horizontal overflow. It uses the installed Chrome through playwright-core. Plain `chrome --headless --window-size=390,...` is not a valid phone check, because Chrome clamps the width to about 500 px.
 
-Security audit before each publication (Bautista's rule, 2026-12-13): use the `security-audit` skill (Cloudflare, installed in ~/.claude/skills/security-audit), unit-review workflow, output OUTSIDE the repo (~/security-audit-skill/sentinel-aml/run-N). Keep the reports private. The `claude` on PATH (2.1.114) is too old for the current model, so start the reviewers with `delegate/run-agents.cjs --harness claude --launcher <the VS Code extension's resources/native-binary/claude.exe>`. Run 1 (commit 381f772): 0 findings, 0 OSV advisories in 72 npm packages. model/requirements.txt pins no versions, so it cannot be checked.
+Security audit before each publication (Bautista's rule, 2026-12-13): use the `security-audit` skill (Cloudflare, installed in ~/.claude/skills/security-audit), unit-review workflow, output OUTSIDE the repo (~/security-audit-skill/sentinel-aml/run-N). Keep the reports private. The `claude` on PATH (2.1.114) is too old for the current model, so start the reviewers with `delegate/run-agents.cjs --harness claude --launcher <the VS Code extension's resources/native-binary/claude.exe>`. Run 1 (commit 381f772): 0 findings, 0 OSV advisories in 72 npm packages. model/requirements.txt pins no versions, so it cannot be checked. Run 2 (incremental, commit bcc8dbe): 0 findings. Run 1 had missed site/src/data, which the old `data/` ignore rule hid from git. Always build from a fresh clone (`git clone . <tmp>` then `npm ci && npm run build` in site/) before publishing: it is what Vercel does.
 
 ## Site architecture
 - `src/App.tsx` composes the page: nav, then `src/sections/*` in the order of "Site structure" below, then the Footer. All styles are in `src/styles/site.css`; class prefixes mark the section (`c-` shared, `p-` Problem, `d-` Demo, `j-` Journey, `a-` Ablation, `v-` Verification, `h-` How it works, `l-` Limitations, `f-` Footer).
@@ -80,5 +80,5 @@ Language: English for the site (international audience); optional ES toggle late
 
 ## Tech
 - Vite + React + TypeScript in `site/`, plain CSS, no chart or graph library: canvas for the network, HTML/SVG for charts. Fonts come from @fontsource (self-hosted).
-- Static build, deployable to Vercel.
+- Static build on Vercel: Root Directory `site`, Vite preset. The site reads ../results/metrics.json, so the Vercel setting "Include files outside the Root Directory" must stay on. `site/vercel.json` sets the CSP and security headers; a new external resource (font CDN, analytics, embeds) needs a CSP change.
 - Keep the bundle light; no backend.
