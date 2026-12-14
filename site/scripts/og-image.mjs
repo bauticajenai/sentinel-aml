@@ -1,4 +1,5 @@
-// Link-preview image (LinkedIn, etc.): the hero as rendered, 1200x630.
+// Link-preview image (LinkedIn, etc.): the hero laid out at 1200x630 (so the text is large
+// enough in a feed) and captured at 2x, 2400x1260, so it stays sharp after LinkedIn resizes it.
 // Regenerate it after any change to the hero or to the numbers it shows:
 //   npm run build && npx vite preview --port 4173   (in another terminal)
 //   node scripts/og-image.mjs [url]
@@ -6,8 +7,7 @@
 import { chromium } from "playwright-core";
 const url = process.argv[2] ?? "http://localhost:4173/";
 const browser = await chromium.launch({ channel: "chrome" });
-// 1752x920 at 1200/1752 scale = 1200x630: exactly the hero (its max height is 920px) with its "simulated" notice.
-const page = await browser.newPage({ viewport: { width: 1752, height: 920 }, deviceScaleFactor: 1200 / 1752 });
+const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 });
 await page.goto(url, { waitUntil: "networkidle" });
 await page.waitForTimeout(800);
 await page.screenshot({ path: new URL("../public/og.png", import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1") });
