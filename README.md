@@ -1,6 +1,6 @@
 # Sentinel AML
 
-**Live site: [sentinel-aml-eta.vercel.app](https://sentinel-aml-eta.vercel.app/)**: interactive demo, results and verification.
+**Live site: [sentinelaml.vercel.app](https://sentinelaml.vercel.app/)**: interactive demo, results and verification.
 
 A money-laundering detector that looks at the network of accounts, not single transfers. On IBM's synthetic AML benchmark (HI-Small, ~5M transfers), the model needs **1.2 alerts per real laundering case**, against **17.1** for compliance rules tuned on the same data, with a minority-class **F1 of 0.607** and **PR-AUC of 0.631** on a held-out final time period.
 
