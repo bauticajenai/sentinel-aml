@@ -6,8 +6,10 @@ export function HeroNetwork() {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    const net = heroNetwork();
-    const view = new NetworkView(ref.current!, net, { padding: 40 });
+    // Behind the copy on wide screens: a denser network spread over the whole hero.
+    const background = window.matchMedia("(min-width: 721px)").matches;
+    const net = background ? heroNetwork({ accounts: 88, legit: 150, place: { cycle: [0.14, 0.7], fan: [0.84, 0.66] } }) : heroNetwork();
+    const view = new NetworkView(ref.current!, net, background ? { padding: 56, fit: "stretch" } : { padding: 40 });
     view.setAlerts(net.transfers.filter((t) => t.pattern !== null));
     return () => view.destroy();
   }, []);

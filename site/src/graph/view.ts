@@ -65,6 +65,8 @@ export interface ViewOptions {
   labels?: boolean;
   /** extra room around the graph, in screen pixels */
   padding?: number;
+  /** "contain" keeps the layout's proportions; "stretch" spreads it to fill the whole canvas (a background). */
+  fit?: "contain" | "stretch";
   palette?: Palette;
   /** makes accounts clickable; called with the account id, or null for empty space */
   onPick?: (id: number | null) => void;
@@ -89,7 +91,8 @@ export class NetworkView {
   private pal: Palette;
   private W = 0;
   private H = 0;
-  private scale = 1;
+  private sx = 1;
+  private sy = 1;
   private ox = 0;
   private oy = 0;
   private raf = 0;
@@ -240,13 +243,20 @@ export class NetworkView {
     }
     const w = Math.max(1, x1 - x0);
     const h = Math.max(1, y1 - y0);
-    this.scale = Math.max(0.05, Math.min((this.W - pad * 2) / w, (this.H - pad * 2) / h));
+    const fx = Math.max(0.05, (this.W - pad * 2) / w);
+    const fy = Math.max(0.05, (this.H - pad * 2) / h);
+    if (this.opts.fit === "stretch") {
+      this.sx = fx;
+      this.sy = fy;
+    } else {
+      this.sx = this.sy = Math.min(fx, fy);
+    }
     this.ox = (x0 + x1) / 2;
     this.oy = (y0 + y1) / 2;
   }
 
   private toScreen(n: Account): [number, number] {
-    return [(n.x - this.ox) * this.scale + this.W / 2, (n.y - this.oy) * this.scale + this.H / 2];
+    return [(n.x - this.ox) * this.sx + this.W / 2, (n.y - this.oy) * this.sy + this.H / 2];
   }
 
   private draw(now: number) {

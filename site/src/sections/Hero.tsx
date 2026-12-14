@@ -5,7 +5,7 @@ import { HeroNetwork } from "../components/HeroNetwork";
 
 export function Hero() {
   return (
-    <section className="c-hero" id="top">
+    <section className="c-hero c-hero-bg" id="top">
       <div className="c-wrap c-hero-copy">
         <h1>
           Laundering hides in networks.

@@ -796,3 +796,21 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 @media (max-width: 720px) {
   .c-nav-text { display: none; }
 }
+
+/* The hero network as a full background on wide screens (chosen 2026-12-14). Without the
+   "c-hero-bg" class on the section in Hero.tsx, the network sits below the copy instead. */
+@media (min-width: 721px) {
+  .c-hero-bg .c-hero-net {
+    position: absolute;
+    inset: var(--nav-h) 0 0 0;
+    z-index: -1;
+    flex: none;
+    min-height: 0;
+    margin: 0;
+    /* Fade the network out behind the headline, sub-line and buttons. */
+    -webkit-mask-image: radial-gradient(ellipse 40% 42% at 50% 34%, transparent 0%, rgba(0, 0, 0, 0.12) 62%, #000 100%);
+    mask-image: radial-gradient(ellipse 40% 42% at 50% 34%, transparent 0%, rgba(0, 0, 0, 0.12) 62%, #000 100%);
+  }
+  .c-hero-bg .c-notice { margin-top: auto; }
+  .c-hero-bg .c-hero-copy { padding-bottom: 32px; }
+}
