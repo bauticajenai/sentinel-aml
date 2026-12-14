@@ -2,7 +2,9 @@ node_modules/
 dist/
 __pycache__/
 .pytest_cache/
-data/
+# Kaggle data (only at the root and in model/, not site/src/data)
+/data/
+/model/data/
 *.csv
 .env
 .vercel
