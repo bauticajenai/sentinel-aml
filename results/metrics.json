@@ -1,0 +1,61 @@
+{
+  "_source": "Kaggle run of model/sentinel_aml.ipynb (v3) on IBM AML HI-Small, 2026-12-12. Raw output: results/kaggle_output_raw.txt. v1 and v2 rows are earlier runs of the same pipeline. Every number on the site must come from this file.",
+  "dataset": {
+    "name": "IBM Transactions for Anti Money Laundering (AML), HI-Small",
+    "url": "https://www.kaggle.com/datasets/ealtman2019/ibm-transactions-for-anti-money-laundering-aml",
+    "split": "temporal 60/20/20 (train / validation / test)",
+    "test_transfers": 1015882,
+    "test_laundering": 1798,
+    "test_base_rate": 0.00177
+  },
+  "versions": [
+    {"version": "v1", "change": "transfer and short-window behaviour features", "f1": 0.133, "pr_auc": 0.043, "precision": 0.116, "recall": 0.156, "alerts_per_true_case": 8.6},
+    {"version": "v2", "change": "USD conversion, removed drifting account-age feature, network features", "f1": 0.455, "pr_auc": 0.392, "precision": 0.671, "recall": 0.344, "alerts_per_true_case": 1.5},
+    {"version": "v3", "change": "own-profile deviation, gather-scatter, neighbour risk (two-stage), Optuna tuning", "f1": 0.607, "pr_auc": 0.631, "precision": 0.869, "recall": 0.467, "alerts_per_true_case": 1.2}
+  ],
+  "v3_test_transfers": [
+    {"method": "Rules, written by hand", "alerts": 8554, "caught": 90, "missed": 1708, "precision": 0.011, "recall": 0.050, "f1": 0.017, "alerts_per_true_case": 95.0},
+    {"method": "Rules, tuned on validation (fair baseline)", "alerts": 4162, "caught": 244, "missed": 1554, "precision": 0.059, "recall": 0.136, "f1": 0.082, "alerts_per_true_case": 17.1},
+    {"method": "Model", "alerts": 966, "caught": 839, "missed": 959, "precision": 0.869, "recall": 0.467, "f1": 0.607, "alerts_per_true_case": 1.2},
+    {"method": "Model, top 0.1% reviewed", "alerts": 1015, "caught": 868, "missed": 930, "precision": 0.855, "recall": 0.483, "f1": 0.617, "alerts_per_true_case": 1.2},
+    {"method": "Model, top 0.5% reviewed", "alerts": 5079, "caught": 1314, "missed": 484, "precision": 0.259, "recall": 0.731, "f1": 0.382, "alerts_per_true_case": 3.9}
+  ],
+  "v3_threshold": 0.400,
+  "tuned_rules": {"combo": ["gather_scatter", "unusual_amount"], "params": {"fan_in_k": 2, "pass_through_low": 0.7, "min_inflows": 2, "min_usd": 5000}},
+  "v3_test_accounts": [
+    {"method": "Rules, tuned", "accounts_flagged": 5703, "caught": 449, "laundering_accounts": 2201, "precision": 0.079, "recall": 0.204, "f1": 0.114},
+    {"method": "Model", "accounts_flagged": 1075, "caught": 904, "laundering_accounts": 2201, "precision": 0.841, "recall": 0.411, "f1": 0.552}
+  ],
+  "top_features_gain": [
+    ["fmt (payment format)", 743357], ["log_amount", 532151], ["amount_vs_src_usual", 150816],
+    ["src_new_receivers_7d", 144781], ["dst_new_sender_share_7d", 142305], ["new_pair", 142285],
+    ["amount_vs_dst_usual_in", 124617], ["src_in_risk_7d", 123969], ["src_out_risk_7d", 117002],
+    ["dst_out_risk_7d", 116585], ["dst_in_risk_7d", 110509], ["dst_in_amt_48h", 106427]
+  ],
+  "verification": {
+    "_note": "Default parameters (no tuning), so rows are comparable with each other but not with the tuned v3 headline.",
+    "ablation": [
+      {"step": "Transfer only", "f1": 0.212, "pr_auc": 0.125, "precision": 0.208, "recall": 0.217},
+      {"step": "+ recent behaviour", "f1": 0.447, "pr_auc": 0.347, "precision": 0.572, "recall": 0.367},
+      {"step": "+ own-profile deviation", "f1": 0.412, "pr_auc": 0.427, "precision": 0.779, "recall": 0.280},
+      {"step": "+ network patterns", "f1": 0.485, "pr_auc": 0.479, "precision": 0.729, "recall": 0.363},
+      {"step": "+ neighbour risk (full model)", "f1": 0.548, "pr_auc": 0.510, "precision": 0.725, "recall": 0.440}
+    ],
+    "weekday": {"without": 0.548, "with": 0.564, "verdict": "difference smaller than seed noise; kept out"},
+    "shuffled_labels": {"pr_auc": 0.0018, "base_rate": 0.0018, "f1": 0.005, "verdict": "PASS: no leakage"},
+    "seeds": {"f1_mean": 0.529, "f1_std": 0.018, "n": 3},
+    "model_vs_fair_rules": {"caught_ratio": 3.2, "alerts_per_true_case_rules": 17.1, "alerts_per_true_case_model": 1.4}
+  },
+  "published_reference": {
+    "_note": "Published minority-class F1 on HI-Small, for context only. Single tuned run here vs papers averaging 5 runs: say 'comparable', never 'beats'.",
+    "gfp_xgboost_ibm": 0.6323,
+    "multi_pna_ceiling": 0.6816
+  },
+  "known_limitations": [
+    "Data is synthetic (IBM simulator); payment format and amount carry much of the signal and may reflect simulator choices.",
+    "The 4-account cycle feature was skipped on HI-Small (about 47M candidate paths exceeded the 40M memory cap), so cycles are counted up to 3 accounts.",
+    "Hyperparameter search completed only a few trials within its 15-minute cap.",
+    "Single tuned run; seed variation of the untuned model is ±0.018 F1."
+  ],
+  "next_steps": ["Raise the path cap to compute 4-account cycles", "Longer hyperparameter search", "Graph neural network (PyTorch Geometric) as a comparison", "Test on real data from a partner institution"]
+}

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+data/
+*.csv
+.env
+.vercel
+reports/
+reports_verify/
+
+# Private working notes (personal details): keep out of the public repository
+CLAUDE.md

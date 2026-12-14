@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sentinel AML — ring detector</title>
+<meta name="claude:search" content="An interactive anti-money-laundering ring detector shown as a holographic heads-up display. A network of bank accounts moves live; scanning finds money moving in circles and many accounts funnelling into one mule account, and each hit becomes an investigation case you can open, escalate or dismiss. Sci-fi HUD styling with cyan glow and red alerts, like a fraud-analytics command center.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#02070d;--panel:rgba(8,28,42,.62);--line:rgba(63,240,255,.22);--cy:#3ff0ff;--cy2:#1aa7c4;--ink:#d6f7ff;--dim:#7fa9b8;--red:#ff3d4f;--ok:#5dffa8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1200px 700px at 50% 30%,#06223a 0%,var(--bg) 70%);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(63,240,255,.035) 0 1px,transparent 1px 3px),linear-gradient(rgba(63,240,255,.05) 1px,transparent 1px) 0 0/48px 48px,linear-gradient(90deg,rgba(63,240,255,.05) 1px,transparent 1px) 0 0/48px 48px;z-index:0}
+h1,h2,h3{font-family:Rajdhani,sans-serif;margin:0;line-height:1.05;font-weight:700}
+.mono{font-family:"JetBrains Mono",monospace}
+button{font:600 14px Rajdhani,sans-serif;letter-spacing:.04em;color:var(--cy);background:rgba(63,240,255,.06);border:1px solid var(--line);min-height:44px;padding:0 16px;cursor:pointer;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);transition:background .2s,box-shadow .2s}
+button:hover{background:rgba(63,240,255,.16);box-shadow:0 0 18px rgba(63,240,255,.35) inset}
+button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+button.hot{color:#02070d;background:var(--cy);box-shadow:0 0 24px rgba(63,240,255,.6)}
+button.red{color:var(--red);border-color:rgba(255,61,79,.4);background:rgba(255,61,79,.07)}
+.panel{position:relative;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(6px)}
+.panel::before,.panel::after{content:"";position:absolute;width:14px;height:14px;border:2px solid var(--cy);pointer-events:none}
+.panel::before{top:-2px;left:-2px;border-right:0;border-bottom:0}
+.panel::after{bottom:-2px;right:-2px;border-left:0;border-top:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#boot{position:fixed;inset:0;z-index:50;background:#02070d;display:grid;place-items:center;transition:opacity .6s}
+#boot pre{font:13px/1.8 "JetBrains Mono",monospace;color:var(--cy);text-shadow:0 0 8px rgba(63,240,255,.7);margin:0;min-width:300px}
+#boot.out{opacity:0;pointer-events:none}
+</style>
+<div id="boot"><pre id="bootTxt"></pre></div>
+
+<style>
+.wrap{position:relative;z-index:1;max-width:1400px;margin:0 auto;padding:18px 16px 40px}
+header{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
+.brand h1{font-size:clamp(30px,4.4vw,48px);color:var(--cy);text-shadow:0 0 18px rgba(63,240,255,.55)}
+.brand p{margin:4px 0 0;color:var(--dim);max-width:60ch}
+.stats{display:flex;flex-wrap:wrap;gap:10px}
+.stat{padding:10px 16px;min-width:118px}
+.stat b{display:block;font:600 26px "JetBrains Mono",monospace;color:var(--ink)}
+.stat span{font-size:13px;color:var(--dim)}
+.stat.alert b{color:var(--red);text-shadow:0 0 12px rgba(255,61,79,.6)}
+</style>
+<div class="wrap">
+<header>
+  <div class="brand">
+    <h1>SENTINEL // AML ring detector</h1>
+    <p>Laundering hides in networks, not single transfers. The graph is scanned for money moving in circles and many accounts feeding one mule; every hit opens a case for a human investigator.</p>
+  </div>
+  <div class="stats">
+    <div class="stat panel"><b id="sAcc">0</b><span>accounts</span></div>
+    <div class="stat panel"><b id="sTx">0</b><span>transactions</span></div>
+    <div class="stat panel"><b id="sVol">0</b><span>volume (USD)</span></div>
+    <div class="stat panel alert"><b id="sCase">0</b><span>open cases</span></div>
+  </div>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px}
+@media(max-width:980px){.main{grid-template-columns:minmax(0,1fr)}}
+.stage{height:min(72vh,720px);min-height:440px;overflow:hidden}
+#cv{width:100%;height:100%;display:block;cursor:crosshair}
+.hud-tl{position:absolute;top:12px;left:14px;font:12px/1.6 "JetBrains Mono",monospace;color:var(--dim);pointer-events:none}
+.hud-tl b{color:var(--cy)}
+.ctrl{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px}
+.legend{position:absolute;top:12px;right:14px;font-size:13px;color:var(--dim);display:grid;gap:4px;text-align:right;pointer-events:none}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px;vertical-align:middle}
+#toast{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(.9);font:700 clamp(22px,3.4vw,38px) Rajdhani,sans-serif;color:var(--red);text-shadow:0 0 24px rgba(255,61,79,.8);opacity:0;transition:.35s;pointer-events:none;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+</style>
+<style>
+.guide{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.guide li{padding:10px 14px;border:1px solid var(--line);background:rgba(8,28,42,.4);opacity:.45;transition:opacity .3s,border-color .3s,background .3s}
+.guide li b{font:700 20px Rajdhani,sans-serif;color:var(--cy);margin-right:6px}
+.guide li strong{font:700 18px Rajdhani,sans-serif}
+.guide li span{display:block;font-size:13px;color:var(--dim);margin-top:2px}
+.guide li.on{opacity:1;border-color:var(--cy);background:rgba(63,240,255,.1);box-shadow:0 0 18px rgba(63,240,255,.18)}
+</style>
+<ol class="guide" id="guide">
+  <li data-s="1" class="on"><b>1</b><strong>Watch the network</strong><span>Each dot is a bank account. Each line is a transfer between two accounts.</span></li>
+  <li data-s="2"><b>2</b><strong>Run a scan</strong><span>The engine searches the whole network for known laundering patterns.</span></li>
+  <li data-s="3"><b>3</b><strong>Read the case</strong><span>Click a case: everything else fades and the money's path is numbered in order.</span></li>
+  <li data-s="4"><b>4</b><strong>Decide</strong><span>A human analyst investigates, files a report, or dismisses the alert.</span></li>
+</ol>
+<div class="main">
+  <section class="stage panel">
+    <canvas id="cv" aria-label="Account network graph"></canvas>
+    <div class="hud-tl">SYS <b>ONLINE</b> · GRAPH ENGINE <b>LIVE</b><br>STREAM <b id="clock">00:00:00</b> · SCAN <b id="scanState">IDLE</b></div>
+    <div class="legend">
+      <div>Person<i style="background:#3ff0ff"></i></div>
+      <div>Company<i style="background:#8fa8ff"></i></div>
+      <div>Fintech / exchange<i style="background:#c9fbff;box-shadow:0 0 6px #fff"></i></div>
+      <div>Flagged<i style="background:var(--red)"></i></div>
+    </div>
+    <div id="toast"></div>
+    <div class="ctrl">
+      <button class="hot" id="bScan">▶ Run network scan</button>
+      <button class="red" id="bInject">Inject laundering ring</button>
+      <button id="bLive">Live stream: on</button>
+      <button id="bReset">Reset</button>
+    </div>
+  </section>
+
+<style>
+aside{display:grid;grid-template-rows:minmax(0,1.2fr) minmax(0,1fr) auto;gap:16px;height:min(72vh,720px);min-height:440px}
+@media(max-width:980px){aside{height:auto}}
+aside .panel{padding:14px}
+aside h2{font-size:20px;color:var(--cy);display:flex;justify-content:space-between;align-items:baseline}
+aside h2 small{font:500 13px Inter;color:var(--dim)}
+#cases{overflow-y:auto;display:grid;gap:10px;align-content:start;margin-top:10px;max-height:100%}
+.case{border:1px solid rgba(255,61,79,.35);background:rgba(255,61,79,.06);padding:12px;cursor:pointer;animation:slide .45s ease-out;transition:border-color .2s,background .2s}
+.case:hover,.case.sel{border-color:var(--red);background:rgba(255,61,79,.14)}
+.case.done{opacity:.55;border-color:var(--line);background:transparent}
+@keyframes slide{from{transform:translateX(30px);opacity:0}}
+.case .top{display:flex;justify-content:space-between;gap:8px;font:600 13px "JetBrains Mono",monospace}
+.case h3{font-size:18px;margin:4px 0 2px}
+.case p{margin:0;font-size:13px;color:var(--dim)}
+.risk{height:5px;background:rgba(255,255,255,.08);margin:8px 0}
+.risk div{height:100%;background:linear-gradient(90deg,#ffb347,var(--red));box-shadow:0 0 10px var(--red)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.acts button{min-height:36px;font-size:13px;padding:0 10px}
+.badge{font:600 12px "JetBrains Mono",monospace;padding:2px 8px;border:1px solid currentColor}
+.empty{color:var(--dim);font-size:14px;padding:18px 4px}
+#insp dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:10px 0 0;font-size:14px}
+#insp dt{color:var(--dim)}#insp dd{margin:0;font-family:"JetBrains Mono",monospace;text-align:right}
+.story{margin:10px 0 8px;font-size:14px;line-height:1.55}
+.flow{margin:0;padding:0;list-style:none;counter-reset:f;display:grid;gap:4px;font:12px/1.5 "JetBrains Mono",monospace}
+.flow li{counter-increment:f;display:grid;grid-template-columns:22px 44px 1fr auto;gap:6px;align-items:center}
+.flow li::before{content:counter(f);display:grid;place-items:center;width:20px;height:20px;border:1px solid var(--red);color:var(--red);border-radius:50%;font-size:11px}
+.flow span{color:var(--dim)}.flow b{color:var(--red);font-weight:600}
+#feed{font:12px/1.7 "JetBrains Mono",monospace;color:var(--dim);margin-top:8px;height:96px;overflow:hidden}
+#feed div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:slide .3s}
+#feed b{color:var(--cy);font-weight:400}
+</style>
+  <aside>
+    <div class="panel" id="insp" style="overflow-y:auto"><h2><span id="inspH">Account inspector</span> <small id="inspS">click a node</small></h2><div id="inspBody" class="empty">Select any account in the graph to see its flows and linked cases.</div></div>
+    <div class="panel" style="display:flex;flex-direction:column;min-height:0"><h2>Case queue <small id="caseCount">0 cases</small></h2><div id="cases"><div class="empty">No cases yet. Run a network scan.</div></div></div>
+    <div class="panel"><h2>Transaction stream <small>live</small></h2><div id="feed"></div></div>
+  </aside>
+</div>
+
+<style>
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:22px}
+.how .panel{padding:18px}
+.how h3{font-size:22px;color:var(--cy);margin-bottom:6px}
+.how p{margin:0;color:var(--dim);font-size:15px}
+.stack{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.stack span{font:12px "JetBrains Mono",monospace;padding:4px 10px;border:1px solid var(--line);color:var(--ink)}
+.note{margin-top:16px;color:var(--dim);font-size:13px}
+</style>
+<section class="how">
+  <div class="panel"><h3>Circular flow</h3><p>Depth-first search finds closed loops of 3 to 6 accounts where each hop happens after the previous one, amounts stay within ±20% (small "fees" skimmed per hop) and the loop closes inside 72 hours.</p></div>
+  <div class="panel"><h3>Fan-in + structuring</h3><p>Five or more distinct senders push transfers just under the USD 10,000 reporting threshold into one account, which forwards most of it out within 48 hours: the classic money-mule pattern.</p></div>
+  <div class="panel"><h3>Case management</h3><p>Each hit gets a risk score and lands in a queue. The investigator, not the model, decides: investigate, file a SAR, or dismiss as a false positive.</p>
+    <div class="stack"><span>Neo4j · Cypher</span><span>Python</span><span>NetworkX</span><span>FastAPI</span><span>Canvas / WebGL</span></div></div>
+</section>
+<p class="note">Simulated data: all accounts and transactions are generated in the browser for demonstration.</p>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let seed=20261212;
+const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const pick=a=>a[Math.floor(rnd()*a.length)];
+const fmt=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':Math.round(n)+'';
+const usd=n=>'$'+Math.round(n).toLocaleString('en-US');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const TYPES=['Person','Person','Person','Person','Company','Company','Fintech'];
+const BANKS=['Banco Norte','Plata Bank','NeoBank','Andes Trust','Coin Exchange','Delta Credit'];
+const COLOR={Person:'#3ff0ff',Company:'#8fa8ff',Fintech:'#c9fbff'};
+
+let nodes,edges,cases,known,sel,focus,clockH,live=true,scanning=false,scanT=0,caseNo=0,t0=0;
+const code=id=>esc(nodes[id].code);
+function step(n){document.querySelectorAll('#guide li').forEach(li=>li.classList.toggle('on',+li.dataset.s===n))}
+
+function build(){
+  seed=20261212;
+  nodes=Array.from({length:64},(_,i)=>{const a=rnd()*6.283,r=60+rnd()*260;return{id:i,code:'AC-'+(1000+Math.floor(rnd()*9000)),type:pick(TYPES),bank:pick(BANKS),x:Math.cos(a)*r,y:Math.sin(a)*r,vx:0,vy:0,flag:false,pulse:0}});
+  edges=[];cases=[];known=new Set();sel=null;focus=null;clockH=168;caseNo=0;t0=performance.now();step(1);
+  for(let i=0;i<120;i++)legit(rnd()*168);
+  plantCycle(4,rnd()*90);plantCycle(5,rnd()*90);plantFanIn(rnd()*90);
+  renderCases();renderInsp();stats();
+}
+function legit(time){let s=Math.floor(rnd()*nodes.length),t=Math.floor(rnd()*nodes.length);if(s===t)t=(t+1)%nodes.length;
+  const amt=Math.round(Math.exp(4+rnd()*4.6));const e={s,t,amt,time,ph:rnd(),born:performance.now()};edges.push(e);return e}
+function distinct(n){const set=new Set();while(set.size<n)set.add(Math.floor(rnd()*nodes.length));return[...set]}
+function plantCycle(len,t0){const ids=distinct(len);let amt=40000+rnd()*50000,t=t0;
+  ids.forEach((id,i)=>{t+=2+rnd()*8;edges.push({s:id,t:ids[(i+1)%len],amt:Math.round(amt),time:t,ph:rnd(),born:performance.now()});amt*=.96+rnd()*.03})}
+function plantFanIn(t0){const ids=distinct(9),mule=ids[0],exit=ids[1];let sum=0;
+  ids.slice(2).forEach(s=>{const a=8500+Math.round(rnd()*1450);sum+=a;edges.push({s,t:mule,amt:a,time:t0+rnd()*30,ph:rnd(),born:performance.now()})});
+  edges.push({s:mule,t:exit,amt:Math.round(sum*.94),time:t0+36,ph:rnd(),born:performance.now()})}
+
+/* ---------- detection ---------- */
+function detect(){
+  const out=nodes.map(()=>[]),inc=nodes.map(()=>[]);
+  edges.forEach((e,i)=>{out[e.s].push(i);inc[e.t].push(i)});
+  const found=[],cyc=new Set();
+  for(const st of nodes){const path=[],seen=new Set([st.id]);
+    (function dfs(n){if(path.length>=6)return;
+      for(const ei of out[n]){const e=edges[ei],last=path.length?edges[path[path.length-1]]:null;
+        if(last&&e.time<=last.time)continue;
+        if(path.length){const r=e.amt/edges[path[0]].amt;if(r<.8||r>1.2)continue}
+        if(e.t===st.id&&path.length>=2){const p=[...path,ei],k=[...p].sort((x,y)=>x-y).join(',');if(e.time-edges[p[0]].time<=72&&!cyc.has(k)){cyc.add(k);found.push({kind:'cycle',edges:p})}continue}
+        if(!seen.has(e.t)){seen.add(e.t);path.push(ei);dfs(e.t);path.pop();seen.delete(e.t)}
+      }})(st.id)}
+  nodes.forEach(n=>{const ins=inc[n.id].filter(i=>edges[i].amt>=8000&&edges[i].amt<10000);
+    const snd=new Set(ins.map(i=>edges[i].s));if(snd.size<5)return;
+    const tMax=Math.max(...ins.map(i=>edges[i].time));
+    const outs=out[n.id].filter(i=>edges[i].time>=tMax&&edges[i].time-tMax<=48);
+    found.push({kind:'fan',edges:[...ins,...outs],hub:n.id,senders:snd.size})});
+  return found.map(f=>{const ns=new Set();f.edges.forEach(i=>{ns.add(edges[i].s);ns.add(edges[i].t)});
+    const total=f.edges.reduce((a,i)=>a+edges[i].amt,0);
+    const sig=f.kind+':'+[...ns].sort((a,b)=>a-b).join('-');
+    const score=f.kind==='cycle'?Math.min(98,62+f.edges.length*6+Math.round(total/40000)):Math.min(99,68+f.senders*3);
+    return{...f,nodes:ns,total,sig,score}});
+}
+
+function scan(){if(scanning)return;scanning=true;step(2);scanT=performance.now();$('scanState').textContent='SWEEPING';$('bScan').disabled=true;
+  setTimeout(()=>{const hits=detect().filter(h=>!known.has(h.sig)).map(h=>({...h,edges:h.edges.map(i=>edges[i])}));
+    if(!hits.length){toast('Network clean');finish();return}
+    hits.forEach((h,k)=>setTimeout(()=>{known.add(h.sig);caseNo++;
+      const c={...h,id:'CASE-'+String(caseNo).padStart(4,'0'),status:'Open'};cases.unshift(c);
+      c.nodes.forEach(id=>{nodes[id].flag=true;nodes[id].pulse=1});
+      renderCases();stats();if(k===0)toast(hits.length+' suspicious pattern'+(hits.length>1?'s':'')+' detected');
+      if(k===hits.length-1){finish();focus=cases[0];sel=null;renderCases();renderStory(focus);step(3)}},k*650));
+  },reduce?200:2300)}
+function finish(){scanning=false;$('scanState').textContent='IDLE';$('bScan').disabled=false}
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),1800)}
+
+/* ---------- UI ---------- */
+function stats(){$('sAcc').textContent=nodes.length;$('sTx').textContent=edges.length;
+  $('sVol').textContent=fmt(edges.reduce((a,e)=>a+e.amt,0));const open=cases.filter(c=>c.status==='Open'||c.status==='Investigating').length;
+  $('sCase').textContent=open;$('caseCount').textContent=cases.length+' case'+(cases.length===1?'':'s')}
+const ST={Open:'#ff3d4f',Investigating:'#ffb347','SAR filed':'#ff3d4f',Dismissed:'#5dffa8'};
+function renderCases(){const box=$('cases');
+  if(!cases.length){box.innerHTML='<div class="empty">No cases yet. Run a network scan.</div>';return}
+  box.innerHTML=cases.map(c=>`<div class="case ${focus===c?'sel':''} ${c.status==='Dismissed'||c.status==='SAR filed'?'done':''}" data-id="${c.id}">
+    <div class="top"><span>${c.id}</span><span class="badge" style="color:${ST[c.status]}">${c.status}</span></div>
+    <h3>${c.kind==='cycle'?'Circular flow · '+c.edges.length+' hops':'Fan-in mule · '+c.senders+' senders'}</h3>
+    <p>${c.nodes.size} accounts · ${usd(c.total)} moved · risk ${c.score}/100</p>
+    <div class="risk"><div style="width:${c.score}%"></div></div>
+    <div class="acts"><button data-a="Investigating">Investigate</button><button data-a="SAR filed" class="red">File SAR</button><button data-a="Dismissed">Dismiss</button></div></div>`).join('')}
+$('cases').addEventListener('click',ev=>{const card=ev.target.closest('.case');if(!card)return;const c=cases.find(x=>x.id===card.dataset.id);
+  const a=ev.target.closest('button')?.dataset.a;
+  if(a){c.status=a;step(4);if(a==='Dismissed')c.nodes.forEach(id=>{if(!cases.some(o=>o!==c&&o.status!=='Dismissed'&&o.nodes.has(id)))nodes[id].flag=false})}
+  else{focus=focus===c?null:c;sel=null;step(3)}
+  focus?renderStory(focus):renderInsp();renderCases();stats()});
+function renderInsp(){const b=$('inspBody');$('inspH').textContent='Account inspector';$('inspS').textContent='click a node';if(!sel){b.className='empty';b.innerHTML='Select any account in the graph to see its flows and linked cases.';return}
+  const n=sel,ins=edges.filter(e=>e.t===n.id),outs=edges.filter(e=>e.s===n.id);
+  const linked=cases.filter(c=>c.nodes.has(n.id)).map(c=>c.id);
+  b.className='';b.innerHTML=`<dl><dt>Account</dt><dd style="color:${n.flag?'var(--red)':'var(--cy)'}">${esc(n.code)}</dd><dt>Holder type</dt><dd>${n.type}</dd><dt>Institution</dt><dd>${esc(n.bank)}</dd>
+  <dt>Inflow</dt><dd>${usd(ins.reduce((a,e)=>a+e.amt,0))} · ${ins.length} tx</dd><dt>Outflow</dt><dd>${usd(outs.reduce((a,e)=>a+e.amt,0))} · ${outs.length} tx</dd>
+  <dt>Cases</dt><dd style="color:${linked.length?'var(--red)':'var(--ok)'}">${linked.length?linked.join(', '):'none'}</dd></dl>`}
+function renderStory(c){const b=$('inspBody'),es=[...c.edges].sort((x,y)=>x.time-y.time),s0=es[0].time,last=es[es.length-1];
+  $('inspH').textContent='Why it was flagged';$('inspS').textContent=c.id;
+  const sum=c.kind==='cycle'
+    ?`Money left <b style="color:var(--red)">${code(es[0].s)}</b>, passed through ${es.length-1} other accounts and came back to it ${Math.round(last.time-s0)} hours later, ${Math.round((1-last.amt/es[0].amt)*100)}% lighter. Real businesses do not send money in a circle back to themselves.`
+    :`${c.senders} different accounts sent amounts just under the $10,000 reporting limit to <b style="color:var(--red)">${code(c.hub)}</b>, which then forwarded ${usd(es.filter(e=>e.s===c.hub).reduce((a,e)=>a+e.amt,0))} onward. Splitting money to avoid that limit is called structuring.`;
+  b.className='';b.innerHTML=`<p class="story">${sum}</p><ol class="flow">${es.map(e=>`<li><span>+${Math.round(e.time-s0)}h</span>${code(e.s)} → ${code(e.t)}<b>${usd(e.amt)}</b></li>`).join('')}</ol>`}
+function feed(e){const f=$('feed'),d=document.createElement('div');
+  d.innerHTML=`<b>${String(Math.floor(e.time%24)).padStart(2,'0')}:${String(Math.floor(rnd()*60)).padStart(2,'0')}</b> ${esc(nodes[e.s].code)} → ${esc(nodes[e.t].code)} · ${usd(e.amt)}`;
+  f.prepend(d);while(f.children.length>6)f.lastChild.remove()}
+
+$('bScan').onclick=scan;
+$('bInject').onclick=()=>{plantCycle(3+Math.floor(rnd()*3),clockH);stats();toast('New transfers ingested');setTimeout(scan,1200)};
+$('bLive').onclick=()=>{live=!live;$('bLive').textContent='Live stream: '+(live?'on':'off')};
+$('bReset').onclick=()=>{build()};
+setInterval(()=>{if(!live)return;clockH+=.4;const e=legit(clockH);if(edges.length>230){const k=edges.findIndex(x=>!cases.some(c=>c.edges.includes(x)));if(k>=0)edges.splice(k,1)}feed(e);stats()},2600);
+
+/* ---------- canvas ---------- */
+const cv=$('cv'),ctx=cv.getContext('2d');let W=0,H=0,sc=1,ox=0,oy=0;
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
+const ro=new ResizeObserver(size);ro.observe(cv);
+const toS=n=>[(n.x-ox)*sc+W/2,(n.y-oy)*sc+H/2];
+const toW=(x,y)=>[(x-W/2)/sc+ox,(y-H/2)/sc+oy];
+let drag=null;
+function hit(ev){const r=cv.getBoundingClientRect(),[wx,wy]=toW(ev.clientX-r.left,ev.clientY-r.top);let best=null,bd=(16/sc)**2;
+  nodes.forEach(n=>{const d=(n.x-wx)**2+(n.y-wy)**2;if(d<bd){bd=d;best=n}});return best}
+cv.addEventListener('pointerdown',ev=>{const n=hit(ev);if(n){drag=n;sel=n;focus=null;renderInsp();renderCases();cv.setPointerCapture(ev.pointerId)}else{sel=null;focus=null;renderInsp();renderCases()}});
+cv.addEventListener('pointermove',ev=>{if(!drag){cv.style.cursor=hit(ev)?'pointer':'crosshair';return}const r=cv.getBoundingClientRect();[drag.x,drag.y]=toW(ev.clientX-r.left,ev.clientY-r.top);drag.vx=drag.vy=0});
+cv.addEventListener('pointerup',()=>{drag=null});
+
+function sim(){const N=nodes.length;
+  for(let i=0;i<N;i++){const a=nodes[i];for(let j=i+1;j<N;j++){const b=nodes[j];let dx=a.x-b.x,dy=a.y-b.y,d2=Math.max(dx*dx+dy*dy,80),f=2200/d2,d=Math.sqrt(d2);dx/=d;dy/=d;a.vx+=dx*f;a.vy+=dy*f;b.vx-=dx*f;b.vy-=dy*f}}
+  edges.forEach(e=>{const a=nodes[e.s],b=nodes[e.t],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,k=(d-95)*.0025;a.vx+=dx/d*k*d*.1;a.vy+=dy/d*k*d*.1;b.vx-=dx/d*k*d*.1;b.vy-=dy/d*k*d*.1});
+  nodes.forEach(n=>{if(n===drag)return;n.vx-=n.x*.002;n.vy-=n.y*.002;const dmp=performance.now()-t0<4500?.82:.5;n.vx*=dmp;n.vy*=dmp;n.x+=Math.max(-6,Math.min(6,n.vx));n.y+=Math.max(-6,Math.min(6,n.vy))});
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;nodes.forEach(n=>{x0=Math.min(x0,n.x);x1=Math.max(x1,n.x);y0=Math.min(y0,n.y);y1=Math.max(y1,n.y)});
+  const t=Math.min(W/(x1-x0+90),H/(y1-y0+150))||1;sc+=(t-sc)*.05;ox+=((x0+x1)/2-ox)*.05;oy+=((y0+y1)/2+20-oy)*.05}
+
+function draw(now){if(!W){requestAnimationFrame(draw);return}
+  sim();ctx.clearRect(0,0,W,H);
+  const flagged=new Set();cases.forEach(c=>{if(c.status!=='Dismissed')c.edges.forEach(e=>flagged.add(e))});
+  const fe=focus?new Set(focus.edges):null;
+  /* edges */
+  edges.forEach(e=>{const[ax,ay]=toS(nodes[e.s]),[bx,by]=toS(nodes[e.t]);const bad=flagged.has(e),dim=fe&&!fe.has(e);
+    const fresh=Math.max(0,1-(now-e.born)/1500);
+    ctx.strokeStyle=bad?`rgba(255,61,79,${dim?.08:.8})`:`rgba(63,240,255,${dim?.025:.12+fresh*.6})`;
+    ctx.lineWidth=bad?1.8:1;ctx.shadowBlur=bad&&!dim?10:0;ctx.shadowColor='#ff3d4f';
+    ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();ctx.shadowBlur=0;
+    if(dim||!(bad||fresh>0))return;const sp=bad?.00055:.00022,p=(now*sp+e.ph)%1,px=ax+(bx-ax)*p,py=ay+(by-ay)*p;
+    ctx.fillStyle=bad?'#ff6b78':'rgba(160,250,255,.85)';ctx.beginPath();ctx.arc(px,py,bad?2.6:1.6,0,7);ctx.fill()});
+  /* nodes */
+  nodes.forEach(n=>{const[x,y]=toS(n),inF=focus&&focus.nodes.has(n.id),dim=focus&&!inF,r=n.type==='Company'?6:n.type==='Fintech'?7:4.5;
+    ctx.globalAlpha=dim?.12:1;
+    if(n.flag){const pr=r+6+Math.sin(now/260+n.id)*3;ctx.strokeStyle='rgba(255,61,79,.8)';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(x,y,pr,0,7);ctx.stroke();
+      if(n.pulse>0){ctx.strokeStyle=`rgba(255,61,79,${n.pulse})`;ctx.beginPath();ctx.arc(x,y,r+(1-n.pulse)*60,0,7);ctx.stroke();n.pulse-=.012}}
+    ctx.shadowBlur=14;ctx.shadowColor=n.flag?'#ff3d4f':COLOR[n.type];ctx.fillStyle=n.flag?'#ff3d4f':COLOR[n.type];
+    ctx.beginPath();n.type==='Company'?ctx.rect(x-r,y-r,r*2,r*2):ctx.arc(x,y,r,0,7);ctx.fill();ctx.shadowBlur=0;
+    if(n===sel){ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,y,r+10,0,7);ctx.stroke();
+      ctx.beginPath();[[-1,0],[1,0],[0,-1],[0,1]].forEach(([a,b])=>{ctx.moveTo(x+a*(r+14),y+b*(r+14));ctx.lineTo(x+a*(r+22),y+b*(r+22))});ctx.stroke()}
+    if(n===sel||inF||(n.flag&&!focus)){ctx.fillStyle=n.flag?'#ffb3ba':'#d6f7ff';ctx.font='11px "JetBrains Mono",monospace';ctx.fillText(n.code,x+r+6,y-r-2)}
+    ctx.globalAlpha=1});
+  if(focus){[...focus.edges].sort((a,b)=>a.time-b.time).forEach((e,i)=>{const[ax,ay]=toS(nodes[e.s]),[bx,by]=toS(nodes[e.t]),mx=ax+(bx-ax)*.55,my=ay+(by-ay)*.55;
+    ctx.fillStyle='#02070d';ctx.strokeStyle='#ff3d4f';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(mx,my,10,0,7);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#ffb3ba';ctx.font='600 11px "JetBrains Mono",monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(i+1,mx,my);ctx.textAlign='start';ctx.textBaseline='alphabetic'})}
+  /* radar sweep */
+  if(scanning){const t=(now-scanT)/2300,R=Math.hypot(W,H)/2,a=t*Math.PI*4;
+    const g=ctx.createConicGradient?ctx.createConicGradient(a,W/2,H/2):null;
+    if(g){g.addColorStop(0,'rgba(63,240,255,.28)');g.addColorStop(.08,'rgba(63,240,255,0)');g.addColorStop(1,'rgba(63,240,255,0)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
+    ctx.strokeStyle='rgba(63,240,255,.35)';ctx.lineWidth=1;[.25,.5,.75].forEach(k=>{ctx.beginPath();ctx.arc(W/2,H/2,R*k*Math.min(1,t*2),0,7);ctx.stroke()})}
+  const h=Math.floor(clockH)%24,m=Math.floor((clockH%1)*60);$('clock').textContent=`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(Math.floor(now/1000)%60).padStart(2,'0')}`;
+  requestAnimationFrame(draw)}
+
+/* ---------- boot ---------- */
+const lines=['> initializing sentinel graph engine...','> loading 64 accounts / 132 transfers','> calibrating typologies: CYCLE · FAN-IN · STRUCTURING','> all systems nominal'];
+function boot(){const el=$('bootTxt');if(reduce){$('boot').remove();return}let i=0,j=0;
+  (function type(){if(i>=lines.length){setTimeout(()=>{$('boot').classList.add('out');setTimeout(()=>$('boot').remove(),700)},350);return}
+    el.textContent=lines.slice(0,i).join('\n')+(i?'\n':'')+lines[i].slice(0,j)+'█';j+=2;if(j>lines[i].length){i++;j=0;setTimeout(type,160)}else setTimeout(type,14)})()}
+
+build();boot();requestAnimationFrame(draw);
+}
+</script>
+</body>
+</html>

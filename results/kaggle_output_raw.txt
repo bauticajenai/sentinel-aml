@@ -1,0 +1,110 @@
+Sentinel AML v3: results on the test period
+Test set: 1,015,882 transfers, base rate 0.177%. Model PR-AUC: 0.631 (random = 0.0018). Threshold (chosen on validation): 0.400. Features: 47.
+
+Transfers
+Method	Alerts	Caught	Missed	Precision	Recall	F1	Alerts per true case
+Rules, written by hand	8,554	90	1,708	1.1%	5.0%	0.017	95.0
+Rules, tuned on validation (fair baseline)	4,162	244	1,554	5.9%	13.6%	0.082	17.1
+Model	966	839	959	86.9%	46.7%	0.607	1.2
+Model, top 0.1% reviewed	1,015	868	930	85.5%	48.3%	0.617	1.2
+Model, top 0.5% reviewed	5,079	1,314	484	25.9%	73.1%	0.382	3.9
+Tuned rules: gather_scatter, unusual_amount; (fan-in k, pass-through low, min inflows, min USD) = (2, 0.7, 2, 5000).
+
+Accounts (what an investigator opens)
+Method	Accounts flagged	Laundering accounts caught	Precision	Recall	F1
+Rules, tuned	5,703	449 of 2,201	7.9%	20.4%	0.114
+Model	1,075	904 of 2,201	84.1%	41.1%	0.552
+Tuned parameters
+learning_rate: 0.02384
+num_leaves: 136
+min_child_samples: 43
+feature_fraction: 0.8617
+lambda_l2: 23.91
+scale_pos_weight: 6.923
+Most useful features (gain)
+fmt: 743,357
+log_amount: 532,151
+amount_vs_src_usual: 150,816
+src_new_receivers_7d: 144,781
+dst_new_sender_share_7d: 142,305
+new_pair: 142,285
+amount_vs_dst_usual_in: 124,617
+src_in_risk_7d: 123,969
+src_out_risk_7d: 117,002
+dst_out_risk_7d: 116,585
+dst_in_risk_7d: 110,509
+dst_in_amt_48h: 106,427
+Why the top alerts fired
+021611_8051B3BF0 -> 0017400_809BB6E70, 16,269.41 USD: fmt = 0.00; src_out_risk_7d = 0.40; log_amount = 9.70
+008771_80C6F48A0 -> 015863_8056D7330, 10,741.55 USD: fmt = 0.00; src_out_risk_7d = 0.38; log_amount = 9.28
+0148016_811C4EDD0 -> 0119_81235E8B0, 19,895.09 USD: fmt = 0.00; dst_risky_in_7d = 7.00; log_amount = 9.90
+008771_80C6F48A0 -> 0212789_804F99E40, 5,779.29 USD: fmt = 0.00; src_out_risk_7d = 0.36; log_amount = 8.66
+001412_8051E3B20 -> 027217_805AC5390, 12,652.23 USD: fmt = 0.00; src_out_risk_7d = 0.44; log_amount = 9.45
+
+add Codeadd Markdown
+6. Verification
+Fair baseline (rules tuned on validation), ablation by feature group, weekday check, shuffled-label leakage test and 3 random seeds. Default parameters, so the rows are comparable. On HI-Small: roughly 20–40 minutes.
+
+add Codeadd Markdown
+if RUN_VERIFY:
+    if HI:
+        !python verify.py --ibm "{HI}" {nrows} --out reports_verify
+    else:
+        !python verify.py --synthetic --out reports_verify
+    display(Markdown(open('reports_verify/verify.md').read()))
+FX to USD: {'Australian Dollar': 0.7078, 'Bitcoin': 11881.6232, 'Brazil Real': 0.1771, 'Canadian Dollar': 0.758, 'Euro': 1.1718, 'Mexican Peso': 0.0473, 'Ruble': 0.0129, 'Rupee': 0.0136, 'Saudi Riyal': 0.2666, 'Shekel': 0.2961, 'Swiss Franc': 1.0929, 'UK Pound': 1.2917, 'Yen': 0.0095, 'Yuan': 0.1493, 'US Dollar': 1.0}
+three_hop_return skipped: ~47,487,444 candidate paths exceeds max_rows=40,000,000
+# Verification report (v3)
+
+Test set: 1,015,882 transfers, 1,798 laundering (0.177%). Default parameters, no tuning.
+
+## Fair baseline and ablation
+
+| Method | Alerts | Caught | Precision | Recall | F1 | PR-AUC |
+|---|---|---|---|---|---|---|
+| Rules tuned on validation (gather_scatter, unusual_amount) | 4,162 | 244 | 5.9% | 13.6% | 0.082 | nan |
+| Model: Transfer only | 1,879 | 390 | 20.8% | 21.7% | 0.212 | 0.125 |
+| Model: + recent behaviour | 1,153 | 660 | 57.2% | 36.7% | 0.447 | 0.347 |
+| Model: + own-profile deviation | 647 | 504 | 77.9% | 28.0% | 0.412 | 0.427 |
+| Model: + network patterns | 896 | 653 | 72.9% | 36.3% | 0.485 | 0.479 |
+| Model: + neighbour risk (full model) | 1,092 | 792 | 72.5% | 44.0% | 0.548 | 0.510 |
+| Model: full + weekday | 1,022 | 795 | 77.8% | 44.2% | 0.564 | 0.541 |
+| Model trained on shuffled labels (must fail) | 175,300 | 467 | 0.3% | 26.0% | 0.005 | 0.002 |
+
+## Verdicts
+
+- Leakage check: shuffled-label PR-AUC 0.0018 vs base rate 0.0018 -> PASS (the model learns nothing from random labels)
+- Model vs fair rules: 3.2x the laundering caught, F1 0.548 vs 0.082, 17.1 vs 1.4 alerts per true case.
+- Transfer only: F1 0.212
+- + recent behaviour: F1 0.447 (+0.235)
+- + own-profile deviation: F1 0.412 (-0.035)
+- + network patterns: F1 0.485 (+0.073)
+- + neighbour risk (full model): F1 0.548 (+0.063)
+- Weekday: F1 0.548 without it, 0.564 with it (it helps here, but it is likely a simulator artefact).
+- Stability: F1 0.529 ± 0.018 over 3 seeds.
+
+Done in 6562s -> reports_verify/verify.md
+Verification report (v3)
+Test set: 1,015,882 transfers, 1,798 laundering (0.177%). Default parameters, no tuning.
+
+Fair baseline and ablation
+Method	Alerts	Caught	Precision	Recall	F1	PR-AUC
+Rules tuned on validation (gather_scatter, unusual_amount)	4,162	244	5.9%	13.6%	0.082	nan
+Model: Transfer only	1,879	390	20.8%	21.7%	0.212	0.125
+Model: + recent behaviour	1,153	660	57.2%	36.7%	0.447	0.347
+Model: + own-profile deviation	647	504	77.9%	28.0%	0.412	0.427
+Model: + network patterns	896	653	72.9%	36.3%	0.485	0.479
+Model: + neighbour risk (full model)	1,092	792	72.5%	44.0%	0.548	0.510
+Model: full + weekday	1,022	795	77.8%	44.2%	0.564	0.541
+Model trained on shuffled labels (must fail)	175,300	467	0.3%	26.0%	0.005	0.002
+Verdicts
+Leakage check: shuffled-label PR-AUC 0.0018 vs base rate 0.0018 -> PASS (the model learns nothing from random labels)
+Model vs fair rules: 3.2x the laundering caught, F1 0.548 vs 0.082, 17.1 vs 1.4 alerts per true case.
+Transfer only: F1 0.212
+recent behaviour: F1 0.447 (+0.235)
+own-profile deviation: F1 0.412 (-0.035)
+network patterns: F1 0.485 (+0.073)
+neighbour risk (full model): F1 0.548 (+0.063)
+Weekday: F1 0.548 without it, 0.564 with it (it helps here, but it is likely a simulator artefact).
+Stability: F1 0.529 ± 0.018 over 3 seeds.
+add Codeadd Markdown
